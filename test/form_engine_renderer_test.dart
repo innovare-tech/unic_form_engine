@@ -244,6 +244,37 @@ void main() {
     expect(submitted, {'a': 'valor'});
   });
 
+  testWidgets(
+      'reset() limpa o TEXTO dos campos na tela (regressão — autoatendimento não vaza dados do participante anterior)',
+      (tester) async {
+    final controller = FormEngineController(definition: allTypesDefinition());
+    await tester.pumpWidget(host(controller));
+
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nome *'), 'João Silva');
+    await tester.pumpAndSettle();
+    expect(controller.valueOf('nome'), 'João Silva');
+
+    controller.reset();
+    await tester.pumpAndSettle();
+
+    expect(controller.valueOf('nome'), isNull);
+    expect(find.text('João Silva'), findsNothing);
+  });
+
+  test('AssetCityProvider carrega o dataset IBGE embarcado (regressão)',
+      () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final provider = AssetCityProvider();
+
+    final citiesSc = await provider.citiesOf('SC');
+    expect(citiesSc, contains('Chapecó'));
+    expect(citiesSc, contains('Florianópolis'));
+
+    final citiesXx = await provider.citiesOf('XX');
+    expect(citiesXx, isEmpty);
+  });
+
   testWidgets('máscara de CPF formata a digitação', (tester) async {
     final controller = FormEngineController(definition: allTypesDefinition());
     await tester.pumpWidget(host(controller));

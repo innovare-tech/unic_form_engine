@@ -4,7 +4,7 @@ description: >-
   (espelho do backend ms-innv-unic-core), validadores puros e renderizador
   tematizado. Consumido pelo unic-frontend (preview do wizard) e pelo
   app-innv-unic-totem (runtime offline-first).
-version: 0.1.0
+version: 0.1.1
 repository: https://github.com/innovare-tech/unic_form_engine
 publish_to: "none"
 

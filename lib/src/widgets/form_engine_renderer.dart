@@ -226,10 +226,22 @@ class _FieldWidgetState extends State<_FieldWidget> {
     _textController = TextEditingController(
       text: controller.valueOf(field.fieldKey)?.toString() ?? '',
     );
+    controller.addListener(_syncFromController);
+  }
+
+  /// Mantém o texto em sincronia com o estado quando o valor é limpo
+  /// EXTERNAMENTE (ex.: reset() no autoatendimento) — sem isso, o campo
+  /// exibiria dados do participante anterior.
+  void _syncFromController() {
+    final value = controller.valueOf(field.fieldKey);
+    if (value == null && _textController.text.isNotEmpty) {
+      _textController.clear();
+    }
   }
 
   @override
   void dispose() {
+    controller.removeListener(_syncFromController);
     _textController.dispose();
     super.dispose();
   }
@@ -848,10 +860,24 @@ class _CepAddressFieldState extends State<_CepAddressField> {
       ])
         part: TextEditingController(text: '${current[part] ?? ''}'),
     };
+    widget.controller.addListener(_syncFromController);
+  }
+
+  /// Espelha o reset externo (autoatendimento) — endereço do participante
+  /// anterior nunca permanece na tela.
+  void _syncFromController() {
+    final value = widget.controller.valueOf(widget.field.fieldKey);
+    if (value == null &&
+        _parts.values.any((c) => c.text.isNotEmpty)) {
+      for (final part in _parts.values) {
+        part.clear();
+      }
+    }
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_syncFromController);
     for (final controller in _parts.values) {
       controller.dispose();
     }

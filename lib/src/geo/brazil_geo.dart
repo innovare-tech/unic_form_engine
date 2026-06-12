@@ -29,9 +29,18 @@ class AssetCityProvider implements CityProvider {
 
   Future<Map<String, List<String>>> _load() async {
     final bundle = _bundle ?? rootBundle;
-    final raw = await bundle.loadString(
-      'packages/unic_form_engine/assets/brazil_cities.json',
-    );
+
+    // Consumido como dependência: path prefixado por package.
+    // Rodando dentro do próprio pacote (testes/example): path direto.
+    String raw;
+    try {
+      raw = await bundle.loadString(
+        'packages/unic_form_engine/assets/brazil_cities.json',
+      );
+    } catch (_) {
+      raw = await bundle.loadString('assets/brazil_cities.json');
+    }
+
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
     return decoded.map(
       (uf, cities) =>

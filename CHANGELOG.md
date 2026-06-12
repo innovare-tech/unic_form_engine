@@ -1,3 +1,10 @@
+## 0.1.1
+
+Fixes da review da Task 4.0:
+
+* **fix**: `reset()` agora limpa o texto dos campos na tela (autoatendimento não exibe dados do participante anterior) — `TextEditingController`s sincronizados com o estado.
+* **fix**: `AssetCityProvider` resolve o asset tanto consumido como dependência (`packages/...`) quanto dentro do próprio pacote (fallback).
+
 ## 0.1.0
 
 Release inicial — Task 4.0 do PRD `prd-unic-campaigns-core`.

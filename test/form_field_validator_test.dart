@@ -107,6 +107,20 @@ void main() {
       expect(FormFieldValidator.validate(f, '25', {}), isNull);
     });
 
+    test('PHONE: 10 (fixo) ou 11 (celular) dígitos', () {
+      final f = field(FormFieldType.phone);
+      expect(FormFieldValidator.validate(f, '(11) 99999-8888', {}), isNull);
+      expect(FormFieldValidator.validate(f, '(11) 3333-4444', {}), isNull);
+      expect(
+        FormFieldValidator.validate(f, '(11) 9999', {}),
+        'Telefone inválido.',
+      );
+      expect(
+        FormFieldValidator.validate(f, '11999998888777', {}),
+        'Telefone inválido.',
+      );
+    });
+
     test('DATE: parse e range', () {
       final f = field(
         FormFieldType.date,

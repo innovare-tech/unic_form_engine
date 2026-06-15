@@ -147,6 +147,17 @@ class FormEngineController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Navega diretamente para [index] SEM validar a página atual.
+  ///
+  /// Usado no preview do construtor, onde o operador precisa folhear as
+  /// páginas para conferir o layout sem preencher nada. No autoatendimento
+  /// real a navegação para frente continua passando por [nextPage] (gate).
+  void goToPage(int index) {
+    if (index < 0 || index >= pageCount || index == _currentPageIndex) return;
+    _currentPageIndex = index;
+    notifyListeners();
+  }
+
   // ---------- Submissão ----------
 
   /// Payload final: apenas campos visíveis e preenchidos.

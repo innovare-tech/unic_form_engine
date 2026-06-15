@@ -5,7 +5,9 @@ import '../engine/form_engine_controller.dart';
 import '../geo/brazil_geo.dart';
 import '../lookup/cep_lookup.dart';
 import '../model/form_models.dart';
+import '../model/success_screen.dart';
 import '../theme/form_engine_theme.dart';
+import 'form_success_view.dart';
 import 'mask_formatter.dart';
 
 /// Renderizador do formulário dinâmico de campanhas.
@@ -17,15 +19,27 @@ class FormEngineRenderer extends StatefulWidget {
     super.key,
     required this.controller,
     this.theme = const FormEngineTheme(),
+    this.title,
+    this.description,
     this.cityProvider,
     this.cepLookup,
     this.onSubmit,
     this.submitLabel = 'Concluir cadastro',
     this.readOnly = false,
+    this.successScreen,
+    this.successImage,
+    this.onRestart,
+    this.previewSuccess = false,
   });
 
   final FormEngineController controller;
   final FormEngineTheme theme;
+
+  /// Título da campanha exibido no topo do formulário (acima dos campos).
+  final String? title;
+
+  /// Descrição/subtítulo da campanha exibida sob o título.
+  final String? description;
 
   /// Fonte de cidades para campos CITY (asset offline ou IBGE online).
   final CityProvider? cityProvider;
@@ -41,20 +55,55 @@ class FormEngineRenderer extends StatefulWidget {
   /// Modo edição do wizard (campos não interativos).
   final bool readOnly;
 
+  /// Configuração da tela de sucesso. Null = o renderer não mostra tela de
+  /// sucesso (o consumidor trata o submit). Quando presente, ao concluir o
+  /// cadastro o renderer exibe a tela configurada.
+  final SuccessScreenConfig? successScreen;
+
+  /// Imagem customizada da tela de sucesso (resolvida pelo consumidor a
+  /// partir de uma URL presigned ou bytes), sobrepõe o ícone.
+  final ImageProvider? successImage;
+
+  /// Chamado ao reiniciar para um novo cadastro (botão ou auto-reset).
+  final VoidCallback? onRestart;
+
+  /// Exibe a tela de sucesso imediatamente (preview do construtor), sem
+  /// precisar preencher/submeter o formulário.
+  final bool previewSuccess;
+
   @override
   State<FormEngineRenderer> createState() => _FormEngineRendererState();
 }
 
 class _FormEngineRendererState extends State<FormEngineRenderer> {
   bool _submitting = false;
+  bool _submitted = false;
 
   FormEngineController get controller => widget.controller;
 
+  /// Reinicia o motor para um novo cadastro (botão/auto-reset da tela de
+  /// sucesso). Mantém o mesmo controller (totem) — o consumidor que precisar
+  /// trocar de instância faz isso no [FormEngineRenderer.onRestart].
+  void _restart() {
+    controller.reset();
+    if (mounted) setState(() => _submitted = false);
+    widget.onRestart?.call();
+  }
+
   Future<void> _handleAdvance() async {
     if (!controller.isLastPage) {
-      controller.nextPage();
+      // No preview (readOnly) a navegação é LIVRE: o operador folheia as
+      // páginas sem preencher nada. No autoatendimento real passa pelo gate.
+      if (widget.readOnly) {
+        controller.goToPage(controller.currentPageIndex + 1);
+      } else {
+        controller.nextPage();
+      }
       return;
     }
+
+    // Última página: o preview não submete.
+    if (widget.readOnly) return;
 
     if (controller.validateAll().isNotEmpty) return;
 
@@ -64,6 +113,9 @@ class _FormEngineRendererState extends State<FormEngineRenderer> {
     setState(() => _submitting = true);
     try {
       await onSubmit(controller.buildPayload());
+      if (mounted && widget.successScreen != null) {
+        setState(() => _submitted = true);
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -72,101 +124,206 @@ class _FormEngineRendererState extends State<FormEngineRenderer> {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
+    final theme = widget.theme;
 
     return Theme(
-      data: widget.theme.toThemeData(brightness),
-      child: AnimatedBuilder(
-        animation: controller,
-        builder: (context, _) {
-          final page = controller.currentPage;
-          final visibleFields = controller.visibleFieldsOfCurrentPage;
+      data: theme.toThemeData(brightness),
+      child: Builder(
+        builder: (context) {
+          final scheme = Theme.of(context).colorScheme;
+          final hasBackground = theme.backgroundImage != null;
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (controller.pageCount > 1) _PageProgress(controller: controller),
-              if (page.title != null && page.title!.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-                  child: Text(
-                    page.title!,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+          final content = AnimatedBuilder(
+            animation: controller,
+            builder: (context, _) {
+              final page = controller.currentPage;
+              final visibleFields = controller.visibleFieldsOfCurrentPage;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (theme.logo != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 16),
+                      child: Center(
+                        child: Image(
+                          image: theme.logo!,
+                          height: 56,
+                          fit: BoxFit.contain,
                         ),
-                  ),
-                ),
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  child: ListView.separated(
-                    key: ValueKey(controller.currentPageIndex),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    itemCount: visibleFields.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 16),
-                    itemBuilder: (context, index) => _FieldWidget(
-                      key: ValueKey(visibleFields[index].fieldKey),
-                      field: visibleFields[index],
+                      ),
+                    ),
+                  _buildHeader(context),
+                  if (controller.pageCount > 1)
+                    _PageProgress(
                       controller: controller,
-                      cityProvider: widget.cityProvider,
-                      cepLookup: widget.cepLookup,
-                      readOnly: widget.readOnly,
+                      allowJump: widget.readOnly,
+                    ),
+                  if (page.title != null && page.title!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+                      child: Text(
+                        page.title!,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: ListView.separated(
+                        key: ValueKey(controller.currentPageIndex),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        itemCount: visibleFields.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 16),
+                        itemBuilder: (context, index) => _FieldWidget(
+                          key: ValueKey(visibleFields[index].fieldKey),
+                          field: visibleFields[index],
+                          controller: controller,
+                          cityProvider: widget.cityProvider,
+                          cepLookup: widget.cepLookup,
+                          readOnly: widget.readOnly,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              SafeArea(
-                top: false,
-                child: Row(
-                  children: [
-                    if (!controller.isFirstPage)
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: widget.readOnly || _submitting
-                              ? null
-                              : controller.previousPage,
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 18),
-                          ),
-                          child: const Text('Voltar'),
-                        ),
-                      ),
-                    if (!controller.isFirstPage) const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton(
-                        onPressed:
-                            widget.readOnly || _submitting ? null : _handleAdvance,
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 18),
-                        ),
-                        child: _submitting
-                            ? const SizedBox(
-                                height: 22,
-                                width: 22,
-                                child: CircularProgressIndicator(strokeWidth: 2.5),
-                              )
-                            : Text(
-                                controller.isLastPage
-                                    ? widget.submitLabel
-                                    : 'Continuar',
+                  SafeArea(
+                    top: false,
+                    child: Row(
+                      children: [
+                        if (!controller.isFirstPage)
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _submitting
+                                  ? null
+                                  : controller.previousPage,
+                              style: OutlinedButton.styleFrom(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 18),
                               ),
-                      ),
+                              child: const Text('Voltar'),
+                            ),
+                          ),
+                        if (!controller.isFirstPage)
+                          const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton(
+                            onPressed: _submitting ? null : _handleAdvance,
+                            style: FilledButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 18),
+                            ),
+                            child: _submitting
+                                ? const SizedBox(
+                                    height: 22,
+                                    width: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                    ),
+                                  )
+                                : Text(
+                                    controller.isLastPage
+                                        ? widget.submitLabel
+                                        : 'Continuar',
+                                  ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ],
+                  ),
+                ],
+              );
+            },
+          );
+
+          // Tela de sucesso: após o submit (autoatendimento/totem) ou em
+          // preview direto no construtor (previewSuccess), troca o formulário
+          // pela tela configurada — usando o MESMO tema/fundo da campanha.
+          final showSuccess = widget.successScreen != null &&
+              (_submitted || widget.previewSuccess);
+          final Widget body = showSuccess
+              ? FormSuccessView(
+                  config: widget.successScreen!,
+                  image: widget.successImage,
+                  logo: theme.logo,
+                  honorAutoReset: !widget.previewSuccess,
+                  onRestart: _restart,
+                )
+              : content;
+
+          return Container(
+            decoration: BoxDecoration(
+              color: theme.backgroundColor ?? scheme.surface,
+              image: hasBackground
+                  ? DecorationImage(
+                      image: theme.backgroundImage!,
+                      fit: BoxFit.cover,
+                    )
+                  : null,
+            ),
+            padding: EdgeInsets.all(hasBackground ? 16 : 20),
+            child: hasBackground
+                ? Container(
+                    decoration: BoxDecoration(
+                      color: scheme.surface.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: body,
+                  )
+                : body,
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    final title = widget.title?.trim() ?? '';
+    final description = widget.description?.trim() ?? '';
+    if (title.isEmpty && description.isEmpty) return const SizedBox.shrink();
+
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        children: [
+          if (title.isNotEmpty)
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          if (description.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                description,
+                textAlign: TextAlign.center,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
 class _PageProgress extends StatelessWidget {
-  const _PageProgress({required this.controller});
+  const _PageProgress({required this.controller, this.allowJump = false});
 
   final FormEngineController controller;
+
+  /// No preview do construtor, permite tocar num indicador para pular
+  /// direto para aquela página (sem gate de validação).
+  final bool allowJump;
 
   @override
   Widget build(BuildContext context) {
@@ -174,14 +331,23 @@ class _PageProgress extends StatelessWidget {
     return Row(
       children: List.generate(controller.pageCount, (index) {
         final active = index <= controller.currentPageIndex;
+        final bar = AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          height: 6,
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          decoration: BoxDecoration(
+            color: active ? scheme.primary : scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(999),
+          ),
+        );
+        if (!allowJump) return Expanded(child: bar);
         return Expanded(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 250),
-            height: 6,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            decoration: BoxDecoration(
-              color: active ? scheme.primary : scheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(999),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => controller.goToPage(index),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: bar,
             ),
           ),
         );
@@ -260,6 +426,8 @@ class _FieldWidgetState extends State<_FieldWidget> {
         return _buildText();
       case FormFieldType.number:
         return _buildNumber();
+      case FormFieldType.phone:
+        return _buildPhone();
       case FormFieldType.date:
         return _buildDate();
       case FormFieldType.dateRange:
@@ -306,6 +474,15 @@ class _FieldWidgetState extends State<_FieldWidget> {
           final parsed = num.tryParse(value.replaceAll(',', '.'));
           controller.setValue(field.fieldKey, parsed ?? value);
         },
+      );
+
+  Widget _buildPhone() => TextFormField(
+        controller: _textController,
+        enabled: !widget.readOnly,
+        keyboardType: TextInputType.phone,
+        inputFormatters: const [BrazilPhoneInputFormatter()],
+        decoration: _decoration(hint: '(00) 00000-0000'),
+        onChanged: (value) => controller.setValue(field.fieldKey, value),
       );
 
   Widget _buildDocument() {

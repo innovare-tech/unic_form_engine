@@ -106,6 +106,24 @@ void main() {
 
       expect(controller.validateCurrentPage(), isTrue);
     });
+
+    test('goToPage navega SEM validar e ignora índices fora do intervalo', () {
+      final controller = FormEngineController(definition: chainedDefinition());
+
+      // Pula para a página 2 com a 1 inválida (preview do construtor).
+      controller.goToPage(1);
+      expect(controller.currentPageIndex, 1);
+      expect(controller.errorOf('a'), isNull);
+
+      // Índices inválidos são no-op.
+      controller.goToPage(99);
+      expect(controller.currentPageIndex, 1);
+      controller.goToPage(-1);
+      expect(controller.currentPageIndex, 1);
+
+      controller.goToPage(0);
+      expect(controller.currentPageIndex, 0);
+    });
   });
 
   group('validateAll e payload', () {

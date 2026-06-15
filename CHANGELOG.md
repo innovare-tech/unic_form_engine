@@ -1,3 +1,13 @@
+## 0.2.0
+
+Tela de sucesso, fundo de campanha, campo de telefone e preview — base do runtime offline-first do totem (Task 8.4).
+
+* **feat**: tela de sucesso configurável (`SuccessScreenConfig` + `FormSuccessView`): ícone, título, mensagem, confete, botão e `autoResetSeconds` (auto-reinício em kiosk). Exibida após o submit; `previewSuccess` mostra a tela sem submeter nem auto-resetar.
+* **feat**: `FormEngineTheme.backgroundImage` (+ `fromHex(backgroundImage:)`) — banner/fundo da campanha pintado atrás do formulário.
+* **feat**: campo `phone` (`PHONE`) com validação de telefone BR (10 ou 11 dígitos) e máscara dinâmica aplicada na digitação.
+* **feat**: `FormEngineController.goToPage()` — navegação livre entre páginas no preview do construtor (sem gate de validação); o autoatendimento continua passando por `nextPage`.
+* **feat**: barrel passa a exportar `SuccessScreenConfig` e `FormSuccessView`.
+
 ## 0.1.1
 
 Fixes da review da Task 4.0:

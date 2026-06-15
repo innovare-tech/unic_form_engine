@@ -101,6 +101,13 @@ abstract final class FormFieldValidator {
         }
         return null;
 
+      case FormFieldType.phone:
+        final digits = onlyDigits('$value');
+        if (digits.length != 10 && digits.length != 11) {
+          return 'Telefone inválido.';
+        }
+        return null;
+
       case FormFieldType.date:
         return _validateDate('$value', rules.minDate, rules.maxDate);
 

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 enum FormFieldType {
   text('TEXT'),
   number('NUMBER'),
+  phone('PHONE'),
   date('DATE'),
   dateRange('DATE_RANGE'),
   document('DOCUMENT'),
